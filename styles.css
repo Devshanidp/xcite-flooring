@@ -468,7 +468,36 @@ td.n, th.n { text-align: right; }
   .modal-box { padding: 14px 12px; border-radius: 14px; }
 
   /* Items table: horizontal scroll with hint */
-  .items-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 8px; }
+  .items-scroll { overflow: visible; }
+  /* Items: each row becomes a card on phones */
+  .items, .items tbody { display: block; }
+  .items .items-head { display: none; }
+  .items .item-row {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px 8px;
+    position: relative; padding: 12px 12px 10px; margin-bottom: 10px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 12px;
+  }
+  .items .item-row:hover td { background: transparent; }
+  .items .item-row td { display: block; padding: 0; border: 0; width: auto !important; min-width: 0; }
+  .items .c-num {
+    position: absolute; top: -8px; left: 10px; width: 22px; height: 22px; line-height: 22px;
+    border-radius: 50%; background: var(--primary); color: #fff; font-size: 11px;
+  }
+  .items .c-sel, .items .c-desc { grid-column: 1 / -1; }
+  .items .c-sel { padding-right: 34px !important; }
+  .items .c-sel select, .items .c-desc input { min-width: 0 !important; }
+  .items .c-desc input { font-size: 16px !important; padding: 10px !important; }
+  .items .c-qty input, .items .c-unit input, .items .c-rate input { font-size: 16px !important; padding: 10px 8px !important; }
+  .items td[data-label]::before {
+    content: attr(data-label); display: block; font-size: 10px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .5px; color: var(--sub); margin-bottom: 3px;
+  }
+  .items .c-amt {
+    grid-column: 1 / -1; display: flex !important; justify-content: space-between; align-items: center;
+    border-top: 1px dashed var(--border) !important; padding-top: 8px !important; font-size: 16px; text-align: right;
+  }
+  .items .c-amt::before { margin: 0 !important; }
+  .items .c-del { position: absolute; top: 10px; right: 8px; }
 
   /* CRM / timeline */
   .timeline { padding-left: 20px; }

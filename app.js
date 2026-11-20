@@ -499,7 +499,7 @@ function editAdvance(i) {
 }
 
 function drawItems() {
-  $('#items').innerHTML = `<tr>
+  $('#items').innerHTML = `<tr class="items-head">
     <th class="item-num">#</th>
     <th colspan="2">Service / Description</th>
     <th class="n" style="width:72px">Qty</th>
@@ -509,14 +509,14 @@ function drawItems() {
     <th style="width:36px"></th>
   </tr>` +
     draft.items.map((it, i) => `<tr class="item-row">
-      <td class="item-num">${i + 1}</td>
-      <td style="padding-right:4px"><select class="item-sel" style="width:100%;min-width:120px" onchange="pickRate(${i}, this.value)">${rateOptions(it.rateId)}</select></td>
-      <td><input class="item-desc" style="width:100%;min-width:120px" value="${esc(it.name)}" placeholder="Description…" oninput="draft.items[${i}].name=this.value"></td>
-      <td><input class="inp-sm" style="width:100%" type="number" step="any" value="${esc(it.qty)}" oninput="draft.items[${i}].qty=this.value;drawTotal()"></td>
-      <td><input class="inp-sm" style="width:100%" value="${esc(it.unit)}" oninput="draft.items[${i}].unit=this.value"></td>
-      <td><input class="inp-sm" style="width:100%" type="number" step="any" value="${esc(it.rate)}" oninput="draft.items[${i}].rate=this.value;drawTotal()"></td>
-      <td class="n item-amt" id="amt${i}">${money(num(it.qty) * num(it.rate))}</td>
-      <td><button class="btn-icon-del" onclick="draft.items.splice(${i},1);drawItems()" title="Remove row">×</button></td>
+      <td class="item-num c-num">${i + 1}</td>
+      <td class="c-sel" style="padding-right:4px"><select class="item-sel" style="width:100%;min-width:120px" onchange="pickRate(${i}, this.value)">${rateOptions(it.rateId)}</select></td>
+      <td class="c-desc"><input class="item-desc" style="width:100%;min-width:120px" value="${esc(it.name)}" placeholder="Description…" oninput="draft.items[${i}].name=this.value"></td>
+      <td class="c-qty" data-label="Qty"><input class="inp-sm" style="width:100%" type="number" inputmode="decimal" step="any" value="${esc(it.qty)}" oninput="draft.items[${i}].qty=this.value;drawTotal()"></td>
+      <td class="c-unit" data-label="Unit"><input class="inp-sm" style="width:100%" value="${esc(it.unit)}" oninput="draft.items[${i}].unit=this.value"></td>
+      <td class="c-rate" data-label="Rate ₹"><input class="inp-sm" style="width:100%" type="number" inputmode="decimal" step="any" value="${esc(it.rate)}" oninput="draft.items[${i}].rate=this.value;drawTotal()"></td>
+      <td class="n item-amt c-amt" data-label="Amount" id="amt${i}">${money(num(it.qty) * num(it.rate))}</td>
+      <td class="c-del"><button class="btn-icon-del" onclick="draft.items.splice(${i},1);drawItems()" title="Remove row">×</button></td>
     </tr>`).join('');
   drawTotal();
 }
