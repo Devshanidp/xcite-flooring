@@ -94,8 +94,8 @@ function load() {
   };
 }
 // ---------- Supabase ----------
-const SB_URL = 'https://tjvuikerdkwnhdqhkkyz.supabase.co';
-const SB_KEY = 'sb_publishable_c7p_NVsJGdCX2S8etOshnw_Oy2REkoY';
+const SB_URL = 'https://honpejmrhibyxdkesrjd.supabase.co';
+const SB_KEY = 'sb_publishable_5rWP0kEmZWPA7X5Iaqy1Pg_jH_C8lqG';
 let sb = null;
 let syncState = 'idle';   // idle | syncing | ok | error
 let lastSyncTime = null;

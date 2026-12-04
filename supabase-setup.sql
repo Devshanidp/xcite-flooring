@@ -1,11 +1,12 @@
--- Run this ONCE in your Supabase SQL Editor
--- Dashboard → SQL Editor → New query → paste → Run
+-- Run this ONCE in your Supabase SQL Editor (already applied to project honpejmrhibyxdkesrjd)
 
-create table if not exists xcite_data (
-  id      text primary key,
-  data    jsonb not null,
+create table if not exists public.xcite_data (
+  id         text primary key,
+  data       jsonb not null,
   updated_at timestamptz default now()
 );
 
--- Allow full access (single-user internal app, no auth required)
-alter table xcite_data disable row level security;
+-- Single-user internal app, no auth: RLS on, with an open policy for the app key
+alter table public.xcite_data enable row level security;
+create policy "app full access" on public.xcite_data
+  for all to anon, authenticated using (true) with check (true);
