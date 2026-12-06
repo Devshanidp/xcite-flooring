@@ -189,6 +189,10 @@ const badge = s => `<span class="badge ${esc(s).replace(/ /g, '-')}">${esc(s)}</
 function itemsTotal(items) { return items.reduce((s, it) => s + num(it.qty) * num(it.rate), 0); }
 function quoteTotal(q) { return Math.max(0, itemsTotal(q.items) - num(q.discount)); }
 function jobPaid(j) { return j.payments.reduce((s, p) => s + num(p.amount), 0); }
+const EXP_TYPES = ['Labour', 'Material', 'Transport', 'Food', 'Other'];
+function jobCost(j) { return (j.expenses || []).reduce((s, e) => s + num(e.amount), 0); }
+function jobProfit(j) { return num(j.total) - jobCost(j); }
+const pctOf = (a, b) => b ? Math.round(a / b * 100) : 0;
 
 function buildCustomerMap() {
   const map = new Map();
@@ -621,6 +625,7 @@ function jobCard(j) {
       <span><i class="ri-tools-line"></i>J-${j.no}</span>
       <span><i class="ri-calendar-line"></i>${fmtDate(j.start)}</span>
       <span><i class="ri-user-line"></i>${j.workers.length} worker${j.workers.length !== 1 ? 's' : ''}</span>
+      ${jobCost(j) ? `<span class="${jobProfit(j) >= 0 ? 'meta-green' : 'meta-red'}"><i class="ri-line-chart-line"></i>Profit ${money(jobProfit(j))}</span>` : ''}
       <a class="meta-wa" href="#" onclick="event.preventDefault();event.stopPropagation();shareJob('${j.id}')" title="Share balance on WhatsApp"><i class="ri-whatsapp-line"></i></a>
     </div>
     <div class="prog-row">
@@ -692,6 +697,24 @@ function editJob(id) {
       <div class="pay-add-btn"><button class="btn sm" onclick="addPayment('${id}')"><i class="ri-add-line"></i> Add</button></div>
     </div>
 
+    <h3>Expenses &amp; Profit</h3>
+    <div class="fin-summary">
+      <div class="fin-box fin-bal"><div class="fin-label"><i class="ri-money-rupee-circle-line"></i> Total Cost</div><div class="fin-val">${money(jobCost(j))}</div></div>
+      <div class="fin-box ${jobProfit(j) >= 0 ? 'fin-paid' : 'fin-bal'}"><div class="fin-label"><i class="ri-line-chart-line"></i> Profit (${pctOf(jobProfit(j), num(j.total))}%)</div><div class="fin-val">${money(jobProfit(j))}</div></div>
+    </div>
+    ${(j.expenses || []).length ? `<div class="items-scroll"><table>
+      <tr><th>Date</th><th>Type</th><th>Note</th><th class="n">Amount</th><th></th></tr>
+      ${j.expenses.map((e, i) => `<tr><td>${fmtDate(e.date)}</td><td>${esc(e.type)}</td><td>${esc(e.note)}</td><td class="n item-amt">${money(e.amount)}</td>
+        <td><button class="btn-icon-del" onclick="delExpense('${id}',${i})" title="Delete">×</button></td></tr>`).join('')}
+    </table></div>` : '<div class="mut">No expenses yet — add labour, material, transport costs to see profit.</div>'}
+    <div class="grid-pay" style="margin-top:12px">
+      <div><label>Date</label><input id="ed" type="date" value="${today()}"></div>
+      <div><label>Amount (₹)</label><input id="ea" type="number" placeholder="0"></div>
+      <div><label>Type</label><select id="et">${EXP_TYPES.map(t => `<option>${t}</option>`).join('')}</select></div>
+      <div><label>Note</label><input id="en" placeholder="Worker wages / cement…"></div>
+      <div class="pay-add-btn"><button class="btn sm" onclick="addExpense('${id}')"><i class="ri-add-line"></i> Add</button></div>
+    </div>
+
     <label>Job notes</label><textarea id="jnotes">${esc(j.notes)}</textarea>
     <div class="btns">
       <button class="btn" onclick="saveJob('${id}')">Save</button>
@@ -720,6 +743,19 @@ function delPayment(id, i) {
   if (!confirm('Remove this payment?')) return;
   saveJob(id, true);
   byId('jobs', id).payments.splice(i, 1); save(); editJob(id); render();
+}
+function addExpense(id) {
+  const amount = num($('#ea').value);
+  if (!amount) { alert('Enter amount'); return; }
+  saveJob(id, true);
+  const j = byId('jobs', id);
+  (j.expenses ||= []).push({ date: $('#ed').value, amount, type: $('#et').value, note: $('#en').value.trim() });
+  save(); editJob(id); render();
+}
+function delExpense(id, i) {
+  if (!confirm('Remove this expense?')) return;
+  saveJob(id, true);
+  byId('jobs', id).expenses.splice(i, 1); save(); editJob(id); render();
 }
 function shareJob(id) {
   const j = byId('jobs', id), s = db.settings, paid = jobPaid(j);
@@ -1033,7 +1069,9 @@ function viewReports() {
     const jCount  = db.jobs.filter(j => (j.start || '').startsWith(m)).length;
     const collected = db.jobs.flatMap(j => j.payments)
       .filter(p => (p.date || '').startsWith(m)).reduce((s, p) => s + num(p.amount), 0);
-    months.push({ label, qCount, jCount, collected });
+    const spent = db.jobs.flatMap(j => j.expenses || [])
+      .filter(e => (e.date || '').startsWith(m)).reduce((s, e) => s + num(e.amount), 0);
+    months.push({ label, qCount, jCount, collected, spent });
   }
 
   // Visit funnel
@@ -1065,13 +1103,35 @@ function viewReports() {
 
     <h3>Monthly Activity (last 6 months)</h3>
     <div style="overflow-x:auto"><table>
-      <tr><th>Month</th><th class="n">Quotes</th><th class="n">Jobs</th><th class="n">Collected</th></tr>
+      <tr><th>Month</th><th class="n">Quotes</th><th class="n">Jobs</th><th class="n">Collected</th><th class="n">Spent</th><th class="n">Net</th></tr>
       ${months.map(m => `<tr>
         <td>${m.label}</td><td class="n">${m.qCount || '–'}</td>
         <td class="n">${m.jCount || '–'}</td>
         <td class="n">${m.collected ? money(m.collected) : '–'}</td>
+        <td class="n">${m.spent ? money(m.spent) : '–'}</td>
+        <td class="n" style="color:${m.collected - m.spent >= 0 ? 'var(--g)' : 'var(--red)'}">${m.collected || m.spent ? money(m.collected - m.spent) : '–'}</td>
       </tr>`).join('')}
     </table></div>
+
+    <h3>Profit by Job</h3>
+    ${(() => {
+      const costed = activeJobs.filter(j => jobCost(j) > 0);
+      if (!costed.length) return '<div class="card mut">Add expenses inside a job to see its profit here.</div>';
+      const tv = costed.reduce((s, j) => s + num(j.total), 0), tc = costed.reduce((s, j) => s + jobCost(j), 0);
+      const byType = EXP_TYPES.map(t => [t, costed.flatMap(j => j.expenses).filter(e => e.type === t).reduce((s, e) => s + num(e.amount), 0)]).filter(x => x[1]);
+      return `<div class="stats">
+          <div class="stat"><b>${money(tc)}</b><span>Total Cost</span></div>
+          <div class="stat"><b style="color:${tv - tc >= 0 ? 'var(--g)' : 'var(--red)'}">${money(tv - tc)}</b><span>Profit (${pctOf(tv - tc, tv)}%)</span></div>
+        </div>
+        <div class="card"><table>${byType.map(([t, a]) => `<tr><td style="width:90px">${t}</td>
+          <td><div class="bar-bg"><div class="bar-fill" style="width:${pctOf(a, tc)}%"></div></div></td><td class="n">${money(a)}</td></tr>`).join('')}</table></div>
+        <div style="overflow-x:auto"><table>
+          <tr><th>Job</th><th class="n">Value</th><th class="n">Cost</th><th class="n">Profit</th><th class="n">%</th></tr>
+          ${costed.sort((a, b) => jobProfit(b) - jobProfit(a)).map(j => `<tr class="click" onclick="go('jobs');editJob('${j.id}')">
+            <td>${esc(j.client.name)} <span class="mut">J-${j.no}</span></td><td class="n">${money(j.total)}</td><td class="n">${money(jobCost(j))}</td>
+            <td class="n" style="color:${jobProfit(j) >= 0 ? 'var(--g)' : 'var(--red)'}"><b>${money(jobProfit(j))}</b></td><td class="n">${pctOf(jobProfit(j), num(j.total))}%</td></tr>`).join('')}
+        </table></div>`;
+    })()}
 
     <h3>Site Visits Funnel</h3>
     <div class="card"><table>
