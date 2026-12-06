@@ -522,3 +522,6 @@ td.n, th.n { text-align: right; }
   h2 { font-size: 15px; }
   .brand { font-size: 13px; letter-spacing: 1px; }
 }
+
+/* No double-tap zoom / tap delay anywhere */
+html, body, button, a, input, select, textarea { touch-action: manipulation; }
