@@ -235,6 +235,7 @@ const TABS = [
   ['visits',    'ri-map-pin-line',           'Visits'],
   ['quotes',    'ri-file-list-3-line',       'Quotes'],
   ['jobs',      'ri-tools-line',             'Jobs'],
+  ['dues',      'ri-money-rupee-circle-line','Dues'],
   ['crm',       'ri-contacts-book-line',     'CRM'],
   ['reminders', 'ri-notification-3-line',    'Remind'],
   ['reports',   'ri-pie-chart-2-line',       'Reports'],
@@ -251,7 +252,7 @@ window.addEventListener('hashchange', () => { const t = location.hash.slice(1); 
 function render() {
   $('#tabs').innerHTML = TABS.map(([k, i, l]) =>
     `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')"><span class="i"><i class="${i}"></i></span>${l}</button>`).join('');
-  const views = { home: viewHome, visits: viewVisits, quotes: viewQuotes, jobs: viewJobs, crm: viewCRM, reminders: viewReminders, reports: viewReports, workers: viewWorkers, rates: viewRates, settings: viewSettings };
+  const views = { home: viewHome, visits: viewVisits, quotes: viewQuotes, jobs: viewJobs, crm: viewCRM, reminders: viewReminders, dues: viewDues, reports: viewReports, workers: viewWorkers, rates: viewRates, settings: viewSettings };
   $('#view').innerHTML = (views[tab] || viewHome)();
 }
 
@@ -292,7 +293,7 @@ function viewHome() {
       <div class="stat"><b>${db.quotes.filter(q => q.status === 'draft' || q.status === 'sent').length}</b><span>Open Quotes</span></div>
       <div class="stat"><b>${activeJobs.length}</b><span>Active Jobs</span></div>
       <div class="stat"><b>${money(received)}</b><span>Received This Month</span></div>
-      <div class="stat"><b>${money(pendingBal)}</b><span>Balance to Collect</span></div>
+      <div class="stat click" onclick="go('dues')"><b>${money(pendingBal)}</b><span>Balance to Collect ›</span></div>
     </div>
     <div class="btns" style="margin-bottom:12px">
       <button class="btn" onclick="editVisit()">+ Site visit</button>
@@ -1000,6 +1001,74 @@ function editRate(id) {
 }
 
 // ---------- Reminders ----------
+// ---------- Pending dues ----------
+const daysSince = d => d ? Math.max(0, Math.floor((new Date(today()) - new Date(d)) / 86400000)) : null;
+function duesList() {
+  return db.jobs.filter(j => j.status !== 'cancelled')
+    .map(j => {
+      const paid = jobPaid(j), bal = num(j.total) - paid;
+      const lastPay = j.payments.map(p => p.date).filter(Boolean).sort().pop() || '';
+      const since = j.status === 'completed' && j.end ? j.end : j.start;   // dues clock: from completion, else start
+      return { j, paid, bal, lastPay, days: daysSince(since) ?? 0, payDays: daysSince(lastPay), remDays: daysSince(j.lastReminder) };
+    })
+    .filter(x => x.bal > 0)
+    .sort((a, b) => b.days - a.days || b.bal - a.bal);
+}
+function viewDues() {
+  const all = duesList();
+  const list = all.filter(x => filter === 'all' || (filter === 'completed' ? x.j.status === 'completed' : filter === '30+ days' ? x.days >= 30 : x.j.status !== 'completed'));
+  const total = all.reduce((s, x) => s + x.bal, 0);
+  const old = all.filter(x => x.days >= 30).reduce((s, x) => s + x.bal, 0);
+  const ageCls = d => d >= 30 ? 'meta-red' : d >= 15 ? 'meta-amber' : 'meta-green';
+  return `<h2>Pending Dues
+    <div class="export-row"><button class="btn sm sec" onclick="exportDuesCSV()"><i class="ri-file-excel-2-line"></i> Excel</button></div></h2>
+    <div class="stats">
+      <div class="stat" style="border-color:var(--red)"><b style="color:var(--red)">${money(total)}</b><span>Total Due (${all.length} job${all.length !== 1 ? 's' : ''})</span></div>
+      <div class="stat"><b>${money(old)}</b><span>Older than 30 days</span></div>
+    </div>
+    ${chips(['ongoing', 'completed', '30+ days'])}
+    ${list.length ? list.map(({ j, paid, bal, lastPay, days, payDays, remDays }) => `<div class="card">
+      <div class="row click" onclick="go('jobs');editJob('${j.id}')">
+        <div><div class="big">${esc(j.client.name)}</div>
+          <div class="mut" style="margin-top:2px">J-${j.no}${j.client.address ? ' · ' + esc(j.client.address) : ''}</div></div>
+        <div style="text-align:right"><b style="color:var(--red);font-size:17px">${money(bal)}</b><div class="mut">of ${money(j.total)}</div></div>
+      </div>
+      <div class="card-meta">
+        ${badge(j.status)}
+        <span class="${ageCls(days)}"><i class="ri-time-line"></i>${days} day${days !== 1 ? 's' : ''} ${j.status === 'completed' ? 'since done' : 'since start'}</span>
+        <span><i class="ri-wallet-3-line"></i>${lastPay ? `Last paid ${payDays === 0 ? 'today' : payDays + 'd ago'}` : 'No payment yet'}</span>
+        ${remDays !== null ? `<span><i class="ri-notification-3-line"></i>Reminded ${remDays === 0 ? 'today' : remDays + 'd ago'}</span>` : ''}
+      </div>
+      <div class="btns" style="margin-top:8px">
+        <button class="btn sm" style="background:#25D366;border-color:#25D366" onclick="remindDue('${j.id}')" ${j.client.phone ? '' : 'disabled title="No phone number"'}><i class="ri-whatsapp-line"></i> Send reminder</button>
+        ${j.client.phone ? `<a class="btn sm sec" href="tel:${esc(String(j.client.phone).replace(/[^\d+]/g, ''))}"><i class="ri-phone-line"></i> Call</a>` : ''}
+      </div>
+    </div>`).join('') : '<div class="card" style="color:var(--g)">✅ No pending dues here!</div>'}`;
+}
+function remindDue(id) {
+  const j = byId('jobs', id), s = db.settings, bal = num(j.total) - jobPaid(j);
+  const site = j.client.address ? ` at ${j.client.address}` : '';
+  const text = `Dear ${j.client.name},
+
+This is a gentle reminder from *${s.company}*.
+*Balance ₹${Math.round(bal).toLocaleString('en-IN')} pending* for the flooring work${site} (Job J-${j.no}).
+
+Total: ${money(j.total)}
+Received: ${money(jobPaid(j))}
+
+Kindly arrange the payment at the earliest. Thank you!
+📞 ${s.phone}`;
+  window.open(waLink(j.client.phone, text), '_blank');
+  j.lastReminder = today(); save(); render();
+}
+function exportDuesCSV() {
+  const rows = [['Job', 'Customer', 'Phone', 'Address', 'Status', 'Total', 'Paid', 'Balance', 'Days outstanding', 'Last payment', 'Last reminder']];
+  duesList().forEach(({ j, paid, bal, lastPay, days }) => rows.push([`J-${j.no}`, j.client.name, j.client.phone, j.client.address, j.status, j.total, paid, bal, days, lastPay, j.lastReminder || '']));
+  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = `pending-dues-${today()}.csv`; a.click();
+}
+
 function viewReminders() {
   const now = today();
   const waFollow = (phone, name) => waLink(phone,

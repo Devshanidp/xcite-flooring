@@ -312,6 +312,7 @@ td.n, th.n { text-align: right; }
 .meta-green { color: var(--green) !important; }
 .meta-blue  { color: var(--primary) !important; }
 .meta-red   { color: var(--red) !important; }
+.meta-amber { color: #d97706 !important; }
 .amount-tag { font-size: 20px; font-weight: 800; color: var(--text); margin-top: 5px; letter-spacing: -.5px; line-height: 1; }
 .meta-wa { color: #25d366; font-size: 20px; text-decoration: none; margin-left: auto; display: flex; align-items: center; transition: opacity .15s; }
 .meta-wa:hover { opacity: .75; }
