@@ -11,3 +11,8 @@ alter table public.xcite_data enable row level security;
 drop policy if exists "app full access" on public.xcite_data;
 create policy "app full access" on public.xcite_data
   for all to anon, authenticated using (true) with check (true);
+
+-- Live sync across devices (Supabase Realtime)
+do $$ begin
+  alter publication supabase_realtime add table public.xcite_data;
+exception when duplicate_object then null; end $$;

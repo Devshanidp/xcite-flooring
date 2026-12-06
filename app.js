@@ -100,8 +100,32 @@ let sb = null;
 let syncState = 'idle';   // idle | syncing | ok | error
 let lastSyncTime = null;
 
+let lastSavedJSON = '';
+let pendingRemote = null;
 function initSB() {
   try { sb = window.supabase?.createClient(SB_URL, SB_KEY) || null; } catch (e) { sb = null; }
+  if (!sb) return;
+  // Live sync: any change from another device is pushed here instantly
+  sb.channel('xcite-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'xcite_data', filter: 'id=eq.main' },
+      payload => { if (payload.new?.data) applyRemote(payload.new.data); })
+    .subscribe(status => { if (status === 'SUBSCRIBED') setSyncDot('ok'); });
+  // Catch up when the tab/app comes back to the foreground or reconnects
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudLoad(); });
+  window.addEventListener('online', () => cloudLoad());
+  setInterval(() => { if (!document.hidden) cloudLoad(); }, 60000);
+}
+function applyRemote(data) {
+  const json = JSON.stringify(data);
+  if (json === lastSavedJSON || json === JSON.stringify(db)) return;   // our own echo / no change
+  const modalOpen = !document.getElementById('modal')?.classList.contains('hidden');
+  if (modalOpen) { pendingRemote = data; return; }   // don't wipe a form the user is filling
+  pendingRemote = null;
+  db = data;
+  localStorage.setItem(KEY, json);
+  lastSyncTime = new Date();
+  setSyncDot('ok');
+  render();
 }
 
 function setSyncDot(state) {
@@ -116,7 +140,8 @@ async function cloudSave() {
   if (!sb) return;
   setSyncDot('syncing');
   try {
-    const { error } = await sb.from('xcite_data').upsert({ id: 'main', data: db }, { onConflict: 'id' });
+    lastSavedJSON = JSON.stringify(db);
+    const { error } = await sb.from('xcite_data').upsert({ id: 'main', data: db, updated_at: new Date().toISOString() }, { onConflict: 'id' });
     if (error) throw error;
     lastSyncTime = new Date();
     setSyncDot('ok');
@@ -133,11 +158,9 @@ async function cloudLoad() {
     const { data, error } = await sb.from('xcite_data').select('data').eq('id', 'main').maybeSingle();
     if (error) throw error;
     if (data?.data) {
-      db = data.data;
-      localStorage.setItem(KEY, JSON.stringify(db));
+      applyRemote(data.data);
       lastSyncTime = new Date();
       setSyncDot('ok');
-      render();
     } else {
       await cloudSave();   // first run — push local data up
     }
@@ -193,7 +216,7 @@ function waLink(phone, text) {
 }
 
 function openModal(html) { $('#modal-box').innerHTML = html; $('#modal').classList.remove('hidden'); window.scrollTo(0, 0); }
-function closeModal() { $('#modal').classList.add('hidden'); $('#modal-box').innerHTML = ''; }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modal-box').innerHTML = ''; if (pendingRemote) applyRemote(pendingRemote); }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
 
 function formData(form) {
